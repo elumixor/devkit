@@ -14,7 +14,7 @@ import { runRelease } from "../release.ts";
 import { runTarget } from "../run-target.ts";
 import { pullSecrets, pushSecrets } from "../secrets.ts";
 import { runSetup } from "../setup.ts";
-import { runUpdate } from "../update.ts";
+import { offerUpdate, runUpdate } from "../update.ts";
 import { runVersion } from "../version.ts";
 
 const { values, positionals } = parseArgs({
@@ -95,6 +95,7 @@ function chdirTo(dir?: string) {
 }
 
 try {
+  await offerUpdate(command ?? "dev");
   switch (command) {
     case "dev": {
       await runDev(platforms, { open: values.open, dry: values.dry, plain: values.plain });
