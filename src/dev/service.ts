@@ -1,6 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { freePort } from "../free-port.ts";
 import { probePort } from "../wait-port.ts";
+import { withLocalBins } from "./bins.ts";
 import { eachLine } from "./lines.ts";
 import { type ServiceSpec, urlOf } from "./processes.ts";
 
@@ -41,7 +42,8 @@ export class Service {
   constructor(spec: ServiceSpec, env: NodeJS.ProcessEnv, hooks: ServiceHooks) {
     this.spec = spec;
     this.url = urlOf(spec);
-    this.#env = env;
+    // A raw command like `vite` should find the project's own binary, as under `bun run`.
+    this.#env = { ...env, PATH: withLocalBins(spec.cwd ?? process.cwd(), env.PATH) };
     this.#hooks = hooks;
   }
 
@@ -81,6 +83,7 @@ export class Service {
     // Its own process group, so stopping it also stops whatever `bun run` or `sh -c` started under it.
     const child = spawn(this.spec.command, {
       shell: true,
+      cwd: this.spec.cwd,
       detached: true,
       stdio: ["ignore", "pipe", "pipe"],
       env: this.#env,

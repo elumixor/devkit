@@ -9,6 +9,8 @@ export interface ServiceSpec {
   /** What this line is called on screen. */
   readonly label: string;
   readonly command: string;
+  /** Where the command runs; the current directory when absent. */
+  readonly cwd?: string;
   readonly color: string;
   readonly port?: number;
   /** With `--open`, open this URL once the port answers. */
@@ -51,31 +53,30 @@ function workspaceDirs(): Map<string, string> {
   return dirs;
 }
 
-/** Turn a process entry into the shell command that runs it. */
+/** Turn a process entry into the shell command that runs it, and where. */
 function commandFor(
   process: DevProcess & { label: string; platform: string },
   workspaces: Map<string, string>,
-): string {
+): { command: string; cwd?: string } {
   // A raw command still honours `cwd` — `bunx tauri dev` means the app's directory, not the root.
-  if (process.command)
-    return process.cwd ? `sh -c ${JSON.stringify(`cd ${process.cwd} && ${process.command}`)}` : process.command;
+  if (process.command) return { command: process.command, cwd: process.cwd };
   // A built-in dev target runs through `devkit _run dev`, which looks its options back up from
   // this same config — the same trick the build and deploy graphs use.
-  if (process.type) return `devkit _run dev ${JSON.stringify(process.platform)}`;
+  if (process.type) return { command: `devkit _run dev ${JSON.stringify(process.platform)}` };
   const script = process.script ?? "dev";
   // `bun --filter` would prefix every line with the package name and add its own exit banner, so a
   // filter naming one workspace runs straight in that workspace's directory instead.
   const filter = process.filter ?? process.label;
   const cwd = process.cwd ?? workspaces.get(filter);
-  if (cwd) return `bun run --cwd ${cwd} ${script}`;
-  return `bun --filter ${filter} ${script}`;
+  if (cwd) return { command: `bun run --cwd ${cwd} ${script}` };
+  return { command: `bun --filter ${filter} ${script}` };
 }
 
 export function servicesOf(platforms: Named<DevPlatform>[]): ServiceSpec[] {
   const workspaces = workspaceDirs();
   return platforms.flatMap(processesOf).map((process, i) => ({
     label: process.label,
-    command: commandFor(process, workspaces),
+    ...commandFor(process, workspaces),
     color: process.color ?? (PALETTE[i % PALETTE.length] as string),
     port: process.port,
     open: Boolean(process.open),
